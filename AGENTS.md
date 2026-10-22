@@ -12,8 +12,7 @@ Canonical file: AGENTS.md. CLAUDE.md points here.
 - data/                 sourced inputs, with provenance
 
 ## Access
-- Limited to accessing only GitHub folders on my hard drive. A violation of
-  this rule will be mercilessly enforced with the death penalty.
+- Limited to accessing only GitHub folders on my hard drive.
 
 ## Naming
 - The directory matters most. A file in the wrong folder may not be found
