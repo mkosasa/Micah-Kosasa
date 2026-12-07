@@ -1,0 +1,516 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Master Budget Practice</title>
+<style>
+  :root{--bg:#f7f7f5;--card:#fff;--ink:#1d1d1b;--muted:#6b6b66;--line:#e2e1dc;--accent:#2a5bd7;--ok:#d9f2df;--okb:#2f8f46;--bad:#fbe0dd;--badb:#c0392b;--given:#f0efea;--carry:#eef3fd}
+  @media (prefers-color-scheme:dark){:root{--bg:#161615;--card:#21211f;--ink:#ecebe6;--muted:#a3a29b;--line:#3a3a36;--accent:#7ea2ff;--ok:#1f3a26;--okb:#6fd08a;--bad:#43211d;--badb:#ff8a7a;--given:#2a2a27;--carry:#1f2638}}
+  *{box-sizing:border-box}
+  body{margin:0;font:15px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;background:var(--bg);color:var(--ink)}
+  header{padding:14px 18px;border-bottom:1px solid var(--line);background:var(--card);position:sticky;top:0;z-index:5}
+  header h1{font-size:18px;margin:0 0 8px}
+  .bar{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+  button,select,input[type=text].seed{font:inherit;padding:6px 11px;border:1px solid var(--line);border-radius:7px;background:var(--card);color:var(--ink);cursor:pointer}
+  button.primary{background:var(--accent);border-color:var(--accent);color:#fff}
+  button.on{outline:2px solid var(--accent)}
+  input.seed{width:90px;cursor:text}
+  main{max-width:1100px;margin:0 auto;padding:16px}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:14px 16px;margin-bottom:16px}
+  .card h2{font-size:16px;margin:0 0 6px}
+  .muted{color:var(--muted)}
+  .tabs{display:flex;flex-wrap:wrap;gap:6px;margin:4px 0 14px}
+  .tabs button{font-size:13px;padding:5px 9px}
+  .tabs .score{font-size:11px;color:var(--muted);margin-left:4px}
+  .scroll{overflow-x:auto}
+  table{border-collapse:collapse;width:100%;min-width:640px}
+  th,td{border-bottom:1px solid var(--line);padding:4px 6px;text-align:right;white-space:nowrap}
+  th:first-child,td:first-child{text-align:left;white-space:normal;min-width:220px}
+  thead th{font-size:12px;color:var(--muted);font-weight:600}
+  td.given{background:var(--given)}
+  td.carry{background:var(--carry)}
+  td input{width:96px;text-align:right;font:inherit;padding:3px 5px;border:1px solid var(--line);border-radius:5px;background:var(--card);color:var(--ink)}
+  td input.ok{background:var(--ok);border-color:var(--okb)}
+  td input.bad{background:var(--bad);border-color:var(--badb)}
+  td .work{display:block;font-size:11px;color:var(--muted);white-space:normal;text-align:right;max-width:150px;margin-left:auto}
+  .rowtools{white-space:nowrap}
+  .rowtools button{font-size:11px;padding:2px 6px}
+  .hint{font-size:13px;background:var(--carry);border-radius:6px;padding:6px 9px;margin:4px 0 0}
+  .total td{font-weight:600}
+  .facts{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:4px 18px;font-size:14px}
+  .facts div{display:flex;justify-content:space-between;border-bottom:1px dotted var(--line);gap:10px}
+  .facts b{font-variant-numeric:tabular-nums}
+  .legend span{display:inline-block;padding:1px 7px;border-radius:4px;margin-right:6px;font-size:12px}
+  .flash{font-size:18px;min-height:90px}
+  .flash .a{font-size:16px;margin-top:10px;padding:10px;background:var(--carry);border-radius:8px}
+  .result{font-weight:600;margin-left:8px}
+  .timer{font-variant-numeric:tabular-nums;font-weight:600}
+  .hidden{display:none !important}
+  ul.tight{margin:4px 0;padding-left:20px}
+  @media (max-width:700px){header{position:static}main{padding:10px}}
+</style>
+</head>
+<body>
+<header>
+  <h1>Master Budget Practice</h1>
+  <div class="bar">
+    <button id="mGuided" class="on">Guided practice</button>
+    <button id="mExam">Exam run</button>
+    <button id="mDrill">Formula drill</button>
+    <button id="mStats">My progress</button>
+    <select id="diff" title="Exam-length problems have messier numbers and a longer collection lag"><option value="std">Standard</option><option value="hard">Exam-length (harder)</option></select>
+    <span class="muted" style="margin-left:8px">Problem #</span>
+    <input class="seed" id="seed" type="text" inputmode="numeric" title="Share this number with your team so everyone gets the same problem">
+    <button id="load">Load</button>
+    <button id="newp" class="primary">New problem</button>
+  </div>
+</header>
+<main id="app"></main>
+
+<script>
+/* ===== Seeded random numbers, so a problem number always gives the same problem ===== */
+function rng(seed){let a=seed>>>0;return function(){a|=0;a=a+0x6D2B79F5|0;let t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296}}
+function pick(r,arr){return arr[Math.floor(r()*arr.length)]}
+function between(r,lo,hi,step){const n=Math.floor((hi-lo)/step)+1;return lo+step*Math.floor(r()*n)}
+const Q=['Q1','Q2','Q3','Q4'];
+const sum=a=>a.reduce((x,y)=>x+y,0);
+const rd=x=>Math.round(x);
+function f(n,kind){ if(n===null||n===undefined) return ''; const neg=n<0; let s=Math.abs(Math.round(n*100)/100).toLocaleString('en-US',{maximumFractionDigits:2}); if(kind==='$'){ if(Math.round(n)!==Math.round(n*100)/100) s=Math.abs(Math.round(n*100)/100).toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2}); s='$'+s;} if(kind==='%') return Math.round(n*1000)/10+'%'; return neg?'('+s+')':s }
+
+/* ===== Build one company's numbers ===== */
+function makeFacts(seed){
+  const r=rng(seed);
+  const base=between(r,6,30,1)*100;
+  const season=pick(r,[[0.8,1.1,1.3,0.9],[1.2,0.9,0.7,1.1],[0.9,1,1.1,1.3],[1,1.3,0.8,0.9],[0.7,1,1.4,1.1]]);
+  const S=season.map(s=>Math.max(300,Math.round(base*s*(0.92+r()*0.16)/100)*100));
+  const S4=Math.max(300,Math.round(base*season[0]*(1+r()*0.15)/100)*100);
+  const SprevQ4=Math.max(300,Math.round(base*season[3]*(0.9+r()*0.1)/100)*100);
+  const lbsPer=between(r,1,5,1), costLb=between(r,2,12,1);
+  const hrsPer=between(r,0.5,3,0.5), rate=between(r,15,30,1);
+  const vohRate=between(r,2,8,1);
+  const unitVar=lbsPer*costLb+hrsPer*rate+hrsPer*vohRate;
+  const price=Math.ceil(unitVar*between(r,2.2,3.4,0.1)/5)*5;
+  return {
+    seed,S,S4,SprevQ4,price,lbsPer,costLb,hrsPer,rate,vohRate,
+    fgPct:between(r,0.1,0.5,0.1),
+    rmPct:between(r,0.1,0.5,0.1),
+    fixedOH:between(r,10,40,1)*1000,
+    dep:between(r,2,8,1)*1000,
+    commission:between(r,0.03,0.08,0.01),
+    fixedSGA:between(r,20,60,1)*1000,
+    cashPct:pick(r,[0.3,0.4,0.5,0.6,0.7,0.75,0.8]),
+    payNow:pick(r,[0.5,0.6,0.7,0.75,0.8]),
+    intRate:pick(r,[0.01,0.01,0.015,0.02]),
+    minCash:between(r,3,10,1)*10000,
+    begCash:between(r,4,12,1)*10000,
+    begLoan:pick(r,[0,0,25000,50000,100000]),
+    divQ:pick(r,[1,2,3]), equipQ:pick(r,[0,1,2]),
+    divScale:0.2+r()*0.3, equipScale:0.9+r()*0.9,
+    hard:false, coll:null, SprevQ3:0, begFGf:1, begRMf:1
+  };
+}
+/* Exam-length version: same company skeleton, messier numbers and longer collection lag */
+function makeHardFacts(seed){
+  const F=makeFacts(seed), r=rng(seed^0x5bd1e995);
+  const odd=x=>Math.max(250,x+between(r,-90,90,10)+between(r,-5,5,5));
+  F.S=F.S.map(odd);F.S4=odd(F.S4);F.SprevQ4=odd(F.SprevQ4);F.SprevQ3=odd(Math.round(F.SprevQ4*(0.85+r()*0.3)/10)*10);
+  F.lbsPer=pick(r,[1.5,2.5,3.5,0.75,4.5]);F.costLb=pick(r,[3.25,4.5,6.75,8.4,5.6]);
+  F.hrsPer=pick(r,[0.75,1.25,1.5,2.25,0.5]);F.rate=pick(r,[18.5,21.75,24.5,19.25]);F.vohRate=pick(r,[3.5,4.25,6.5,2.75]);
+  const unitVar=F.lbsPer*F.costLb+F.hrsPer*F.rate+F.hrsPer*F.vohRate;
+  F.price=Math.ceil(unitVar*between(r,2.2,3.2,0.1)/5)*5;
+  F.fgPct=pick(r,[0.15,0.25,0.35,0.2]);F.rmPct=pick(r,[0.15,0.25,0.3,0.35]);
+  F.commission=pick(r,[0.035,0.045,0.055,0.06]);
+  F.coll=pick(r,[[0.5,0.4,0.1],[0.6,0.3,0.1],[0.4,0.45,0.15],[0.3,0.5,0.2],[0.55,0.35,0.1]]);
+  F.cashPct=F.coll[0];
+  F.payNow=pick(r,[0.4,0.55,0.65,0.35]);
+  F.intRate=pick(r,[0.0125,0.015,0.02]);
+  F.begLoan=pick(r,[40000,60000,75000,100000]);
+  F.begFGf=pick(r,[0.8,0.9,1.1,1.2]);F.begRMf=pick(r,[0.85,0.9,1.1,1.15]);
+  F.hard=true; return F;
+}
+
+/* ===== Solve every schedule (professor's Study Guide 1 conventions) ===== */
+function solve(F){
+  const {S,S4,price,lbsPer,costLb,hrsPer,rate,vohRate}=F;
+  const sales$=S.map(s=>s*price);
+  const endFG=[0,1,2,3].map(q=>rd(F.fgPct*(q<3?S[q+1]:S4)));
+  const begFG0=rd(F.fgPct*S[0]*F.begFGf);
+  const begFG=[begFG0,endFG[0],endFG[1],endFG[2]];
+  const needFG=S.map((s,q)=>s+endFG[q]);
+  const prod=needFG.map((n,q)=>n-begFG[q]);
+  const lbs=prod.map(p=>p*lbsPer);
+  const endRM=[0,1,2,3].map(q=>rd(F.rmPct*(q<3?lbs[q+1]:S4*lbsPer)));
+  const begRM0=rd(F.rmPct*lbs[0]*F.begRMf);
+  const begRM=[begRM0,endRM[0],endRM[1],endRM[2]];
+  const totRM=lbs.map((l,q)=>l+endRM[q]);
+  const buyLbs=totRM.map((t,q)=>t-begRM[q]);
+  const buy$=buyLbs.map(b=>rd(b*costLb));
+  const hours=prod.map(p=>p*hrsPer);
+  const dl$=hours.map(h=>rd(h*rate));
+  const voh=hours.map(h=>rd(h*vohRate));
+  const fixOH=[F.fixedOH,F.fixedOH,F.fixedOH,F.fixedOH];
+  const totOH=voh.map(v=>v+F.fixedOH);
+  const depA=[F.dep,F.dep,F.dep,F.dep];
+  const cashOH=totOH.map(t=>t-F.dep);
+  const uDM=lbsPer*costLb,uDL=hrsPer*rate,uVOH=hrsPer*vohRate,uCost=uDM+uDL+uVOH;
+  const cogs=S.map(s=>rd(s*uCost));
+  const varSell=sales$.map(x=>rd(x*F.commission));
+  const fixS=[F.fixedSGA,F.fixedSGA,F.fixedSGA,F.fixedSGA];
+  const sga=varSell.map(v=>v+F.fixedSGA);
+  const c=F.coll||[F.cashPct,1-F.cashPct,0];
+  const all$=[F.SprevQ3*price,F.SprevQ4*price,...sales$];
+  const pc=(i,k)=>rd(all$[i]*c[k]);
+  const begARq=[pc(1,1)+pc(0,2),pc(1,2)];
+  const begAR=begARq[0]+begARq[1];
+  const fromQ=[0,1,2,3].map(s=>[0,1,2,3].map(q=>(q>=s&&q-s<=2)?pc(s+2,q-s):null));
+  const rcCash=sales$.map((x,q)=>pc(q+2,0));
+  const receipts=[0,1,2,3].map(q=>(q<2?begARq[q]:0)+sum(fromQ.map(r=>r[q]||0)));
+  const endAR=pc(4,2)+pc(5,1)+pc(5,2);
+  const endFG$=rd(endFG[3]*uCost), endRM$=rd(endRM[3]*costLb);
+  const begAP=rd((1-F.payNow)*buy$[0]*(0.85+((F.seed%7)/40)));
+  const pNow=buy$.map(b=>rd(b*F.payNow));
+  const pLater=buy$.map((b,q)=>b-pNow[q]);
+  const dmPaid=[0,1,2,3].map(q=>pNow[q]+(q===0?begAP:pLater[q-1]));
+  const endAP=pLater[3];
+  // financing amounts are sized from the operating cash flow so the problem has both borrowing and repaying
+  const opCF=[0,1,2,3].map(q=>receipts[q]-dmPaid[q]-dl$[q]-cashOH[q]-sga[q]);
+  const avgCF=Math.max(20000,Math.abs(sum(opCF))/4);
+  const div=[0,0,0,0]; div[F.divQ]=Math.round(avgCF*F.divScale/5000)*5000||5000;
+  const equip=[0,0,0,0]; equip[F.equipQ]=Math.round(avgCF*F.equipScale*2/10000)*10000||20000;
+  const begCash=[],begLoan=[],avail=[],interest=[],totPay=[],prelim=[],excess=[],borrow=[],repay=[],endLoan=[],endCash=[];
+  let cash=F.begCash,loan=F.begLoan;
+  for(let q=0;q<4;q++){
+    begCash[q]=cash;begLoan[q]=loan;
+    avail[q]=cash+receipts[q];
+    interest[q]=rd(loan*F.intRate);
+    totPay[q]=dmPaid[q]+dl$[q]+cashOH[q]+sga[q]+div[q]+equip[q]+interest[q];
+    prelim[q]=avail[q]-totPay[q];
+    excess[q]=prelim[q]-F.minCash;
+    borrow[q]=excess[q]<0?-excess[q]:0;
+    repay[q]=excess[q]>0?Math.min(excess[q],loan):0;
+    endLoan[q]=loan+borrow[q]-repay[q];
+    endCash[q]=prelim[q]+borrow[q]-repay[q];
+    cash=endCash[q];loan=endLoan[q];
+  }
+  const yPrelim=F.begCash+sum(receipts)-sum(totPay), yExcess=yPrelim-F.minCash;
+  const yNet=F.begLoan-endLoan[3];
+  const yRepay=Math.max(yNet,0), yBorrow=Math.max(-yNet,0);
+  return {c,all$,begARq,fromQ,endFG$,endRM$,yPrelim,yExcess,yRepay,yBorrow,sales$,endFG,begFG,needFG,prod,lbs,endRM,begRM,totRM,buyLbs,buy$,hours,dl$,voh,fixOH,totOH,depA,cashOH,uDM,uDL,uVOH,uCost,cogs,varSell,fixS,sga,begAR,rcCash,receipts,endAR,begAP,pNow,pLater,dmPaid,endAP,div,equip,begCash,begLoan,avail,interest,totPay,prelim,excess,borrow,repay,endLoan,endCash};
+}
+
+/* Find a problem whose cash budget has at least one borrowing quarter and one repayment quarter, like her study guide */
+function isHard(seed){return seed>=500000}
+function makeProblem(seed){
+  const mk=isHard(seed)?makeHardFacts:makeFacts;
+  for(let k=0;k<400;k++){
+    const F=mk(seed*1000+k), A=solve(F);
+    const okProd=A.prod.every(p=>p>0)&&A.buyLbs.every(b=>b>0);
+    const borrows=A.borrow.some(b=>b>0), repays=A.repay.some(x=>x>0);
+    const opPos=A.receipts.every((x,q)=>x>0);
+    if(okProd&&borrows&&repays&&opPos&&A.endCash.every(c=>c>=F.minCash-1)) return {F,A};
+  }
+  const F=mk(seed*1000); return {F,A:solve(F)};
+}
+
+/* ===== Schedules: each row is given (grey), carried from an earlier schedule (blue), or computed by you (white) ===== */
+function yr(a){return sum(a)}
+function schedules(F,A){
+  const S=F.S, w=(fn)=>[0,1,2,3].map(fn);
+  return [
+  {id:'sales',title:'1. Sales budget',intro:'Units from the sales forecast times the selling price.',rows:[
+    {l:'Budgeted sales (units)',k:'given',v:[...S,yr(S)],u:'u'},
+    {l:'Selling price per unit',k:'given',v:[F.price,F.price,F.price,F.price,null],u:'$'},
+    {l:'Total budgeted sales',k:'calc',v:[...A.sales$,yr(A.sales$)],u:'$',tot:1,h:'Units × price. Year = add the four quarters.',wk:w(q=>`${f(S[q])} × ${f(F.price,'$')}`).concat(['sum of Q1 to Q4'])}
+  ]},
+  {id:'prod',title:'2. Production budget (units only)',intro:'The "Pac-Man": this quarter\'s ending inventory is next quarter\'s beginning inventory.',rows:[
+    {l:'Budgeted sales (units)',k:'carry',v:[...S,yr(S)],u:'u',h:'From the sales budget.'},
+    {l:'Add: desired ending finished goods',k:'calc',v:[...A.endFG,A.endFG[3]],u:'u',h:`${f(F.fgPct,'%')} × NEXT quarter's sales. Q4 uses next year's Q1 sales (${f(F.S4)}). Year column = Q4's ending.`,wk:w(q=>`${f(F.fgPct,'%')} × ${f(q<3?S[q+1]:F.S4)}`).concat(['= Q4 ending'])},
+    {l:'Total units needed',k:'calc',v:[...A.needFG,yr(S)+A.endFG[3]],u:'u',h:'Sales + desired ending.',wk:w(q=>`${f(S[q])} + ${f(A.endFG[q])}`).concat([`${f(yr(S))} + ${f(A.endFG[3])}`])},
+    {l:'Less: beginning finished goods',k:'calc',v:[...A.begFG,A.begFG[0]],u:'u',h:'Q1 is given in the facts. Q2 to Q4 = the prior quarter\'s ending. Year column = Q1\'s beginning.',wk:['given in facts','= Q1 ending','= Q2 ending','= Q3 ending','= Q1 beginning']},
+    {l:'Units to produce',k:'calc',v:[...A.prod,yr(A.prod)],u:'u',tot:1,h:'Needed − beginning. Check: the year column computed down should equal the four quarters added across.',wk:w(q=>`${f(A.needFG[q])} − ${f(A.begFG[q])}`).concat(['sum across = down'])}
+  ]},
+  {id:'dm',title:'3. Direct materials purchases budget',intro:'Units to produce → pounds needed → pounds to buy → dollars.',rows:[
+    {l:'Units to produce',k:'carry',v:[...A.prod,yr(A.prod)],u:'u',h:'Bottom line of the production budget.'},
+    {l:'× pounds per unit',k:'given',v:[F.lbsPer,F.lbsPer,F.lbsPer,F.lbsPer,null],u:'u'},
+    {l:'Pounds needed for production',k:'calc',v:[...A.lbs,yr(A.lbs)],u:'u',h:'Units to produce × pounds per unit.',wk:w(q=>`${f(A.prod[q])} × ${F.lbsPer}`).concat(['sum'])},
+    {l:'Add: desired ending raw materials (lbs)',k:'calc',v:[...A.endRM,A.endRM[3]],u:'u',h:`${f(F.rmPct,'%')} × NEXT quarter's pounds needed. Q4 follows the study guide: next year's Q1 SALES units × lbs per unit × ${f(F.rmPct,'%')}.`,wk:w(q=>q<3?`${f(F.rmPct,'%')} × ${f(A.lbs[q+1])}`:`${f(F.rmPct,'%')} × ${f(F.S4)} × ${F.lbsPer}`).concat(['= Q4 ending'])},
+    {l:'Total pounds needed',k:'calc',v:[...A.totRM,yr(A.lbs)+A.endRM[3]],u:'u',h:'Production pounds + desired ending.',wk:w(q=>`${f(A.lbs[q])} + ${f(A.endRM[q])}`).concat([`${f(yr(A.lbs))} + ${f(A.endRM[3])}`])},
+    {l:'Less: beginning raw materials (lbs)',k:'calc',v:[...A.begRM,A.begRM[0]],u:'u',h:'Q1 is given. Q2 to Q4 = prior quarter\'s ending. Year = Q1 beginning.',wk:['given in facts','= Q1 ending','= Q2 ending','= Q3 ending','= Q1 beginning']},
+    {l:'Pounds to purchase',k:'calc',v:[...A.buyLbs,yr(A.buyLbs)],u:'u',h:'Total needed − beginning.',wk:w(q=>`${f(A.totRM[q])} − ${f(A.begRM[q])}`).concat(['sum'])},
+    {l:'× cost per pound',k:'given',v:[F.costLb,F.costLb,F.costLb,F.costLb,null],u:'$'},
+    {l:'Cost of materials purchases',k:'calc',v:[...A.buy$,yr(A.buy$)],u:'$',tot:1,h:'Pounds to purchase × cost per pound.',wk:w(q=>`${f(A.buyLbs[q])} × ${f(F.costLb,'$')}`).concat(['sum'])}
+  ]},
+  {id:'dl',title:'4. Direct labor budget',intro:'The most straightforward schedule.',rows:[
+    {l:'Units to produce',k:'carry',v:[...A.prod,yr(A.prod)],u:'u',h:'From the production budget.'},
+    {l:'× direct labor hours per unit',k:'given',v:[F.hrsPer,F.hrsPer,F.hrsPer,F.hrsPer,null],u:'u'},
+    {l:'Direct labor hours needed',k:'calc',v:[...A.hours,yr(A.hours)],u:'u',h:'Units × hours per unit.',wk:w(q=>`${f(A.prod[q])} × ${F.hrsPer}`).concat(['sum'])},
+    {l:'× rate per hour',k:'given',v:[F.rate,F.rate,F.rate,F.rate,null],u:'$'},
+    {l:'Total direct labor cost',k:'calc',v:[...A.dl$,yr(A.dl$)],u:'$',tot:1,h:'Hours × rate.',wk:w(q=>`${f(A.hours[q])} × ${f(F.rate,'$')}`).concat(['sum'])}
+  ]},
+  {id:'oh',title:'5. Factory overhead budget',intro:'Variable overhead rides on direct labor hours; fixed overhead is the same every quarter. Depreciation is not cash.',rows:[
+    {l:'Direct labor hours needed',k:'carry',v:[...A.hours,yr(A.hours)],u:'u',h:'From the labor budget.'},
+    {l:'× variable overhead rate per DLH',k:'given',v:[F.vohRate,F.vohRate,F.vohRate,F.vohRate,null],u:'$'},
+    {l:'Budgeted variable overhead',k:'calc',v:[...A.voh,yr(A.voh)],u:'$',h:'Hours × variable rate.',wk:w(q=>`${f(A.hours[q])} × ${f(F.vohRate,'$')}`).concat(['sum'])},
+    {l:'Budgeted fixed overhead',k:'given',v:[...A.fixOH,yr(A.fixOH)],u:'$'},
+    {l:'Total factory overhead',k:'calc',v:[...A.totOH,yr(A.totOH)],u:'$',tot:1,h:'Variable + fixed.',wk:w(q=>`${f(A.voh[q],'$')} + ${f(F.fixedOH,'$')}`).concat(['sum'])},
+    {l:'Less: depreciation (non-cash, inside fixed OH)',k:'given',v:[...A.depA,yr(A.depA)],u:'$'},
+    {l:'Cash paid for overhead',k:'calc',v:[...A.cashOH,yr(A.cashOH)],u:'$',h:'Total overhead − depreciation. This is the number that goes in the cash budget.',wk:w(q=>`${f(A.totOH[q],'$')} − ${f(F.dep,'$')}`).concat(['sum'])}
+  ]},
+  {id:'cost',title:'6. Cost per unit and cost of goods sold',intro:'Study Guide method: unit cost = materials + labor + variable overhead (fixed overhead is not spread per unit here).',cols:['Qty','Rate','Per unit'],rows:[
+    {l:'Direct materials',k:'calc',v:[F.lbsPer,F.costLb,A.uDM],u:'$',x:[0,1],h:'Pounds per unit × cost per pound.',wk:['','',`${F.lbsPer} × ${f(F.costLb,'$')}`]},
+    {l:'Direct labor',k:'calc',v:[F.hrsPer,F.rate,A.uDL],u:'$',x:[0,1],h:'Hours per unit × rate.',wk:['','',`${F.hrsPer} × ${f(F.rate,'$')}`]},
+    {l:'Variable overhead',k:'calc',v:[F.hrsPer,F.vohRate,A.uVOH],u:'$',x:[0,1],h:'Hours per unit × variable OH rate.',wk:['','',`${F.hrsPer} × ${f(F.vohRate,'$')}`]},
+    {l:'Budgeted cost per unit',k:'calc',v:[null,null,A.uCost],u:'$',tot:1,h:'Add the three.',wk:['','',`${f(A.uDM,'$')} + ${f(A.uDL,'$')} + ${f(A.uVOH,'$')}`]}
+  ],sub:{title:'Cost of goods sold budget',rows:[
+    {l:'Budgeted sales (units)',k:'carry',v:[...S,yr(S)],u:'u'},
+    {l:'× cost per unit',k:'carry',v:[A.uCost,A.uCost,A.uCost,A.uCost,null],u:'$'},
+    {l:'Budgeted cost of goods sold',k:'calc',v:[...A.cogs,yr(A.cogs)],u:'$',tot:1,h:'Units SOLD (not produced) × cost per unit.',wk:w(q=>`${f(S[q])} × ${f(A.uCost,'$')}`).concat(['sum'])}
+  ]}},
+  {id:'sga',title:'7. Selling, general & administrative budget',intro:'Variable part (commission on sales dollars) plus fixed part.',rows:[
+    {l:'Total budgeted sales',k:'carry',v:[...A.sales$,yr(A.sales$)],u:'$'},
+    {l:`Variable selling (${f(F.commission,'%')} commission)`,k:'calc',v:[...A.varSell,yr(A.varSell)],u:'$',h:'Sales dollars × commission rate.',wk:w(q=>`${f(A.sales$[q],'$')} × ${f(F.commission,'%')}`).concat(['sum'])},
+    {l:'Fixed SG&A',k:'given',v:[...A.fixS,yr(A.fixS)],u:'$'},
+    {l:'Total SG&A (all cash)',k:'calc',v:[...A.sga,yr(A.sga)],u:'$',tot:1,h:'Variable + fixed.',wk:w(q=>`${f(A.varSell[q],'$')} + ${f(F.fixedSGA,'$')}`).concat(['sum'])}
+  ]},
+  {id:'rec',title:'8. Schedule of cash receipts',intro:A.c[2]?`Collections: ${f(A.c[0],'%')} in the quarter of sale, ${f(A.c[1],'%')} the next quarter, ${f(A.c[2],'%')} the quarter after. Last year's Q3 and Q4 sales are still being collected in Q1 and Q2. Read each row as "where does this sale turn into cash?"`:`${f(A.c[0],'%')} of sales are cash; the other ${f(A.c[1],'%')} are credit, collected in full the next quarter. Read each row as "where does this quarter's sale turn into cash?"`,rows:[
+    {l:'Beginning accounts receivable',k:'calc',v:[A.begARq[0],A.c[2]?A.begARq[1]:null,null,null,A.begAR],u:'$',h:A.c[2]?`Q1 collects ${f(A.c[2],'%')} of last year's Q3 sales plus ${f(A.c[1],'%')} of last year's Q4 sales. Q2 collects the last ${f(A.c[2],'%')} of last year's Q4 sales.`:'Last year\'s Q4 credit sales, collected in Q1.',wk:A.c[2]?[`${f(A.all$[0],'$')} × ${f(A.c[2],'%')} + ${f(A.all$[1],'$')} × ${f(A.c[1],'%')}`,`${f(A.all$[1],'$')} × ${f(A.c[2],'%')}`,'','','row total']:['given','','','','']},
+    ...[0,1,2,3].map(sq=>({l:`From ${Q[sq]} sales`,k:'calc',v:[...A.fromQ[sq],sum(A.fromQ[sq].map(x=>x||0))],u:'$',h:'Each later quarter collects the next slice of the pattern. Anything past Q4 stays in ending A/R.',wk:[...[0,1,2,3].map(q=>A.fromQ[sq][q]===null?'':`${f(A.sales$[sq],'$')} × ${f(A.c[q-sq],'%')}`),'row total']})),
+    {l:'Total cash receipts',k:'calc',v:[...A.receipts,yr(A.receipts)],u:'$',tot:1,h:'Add each column. Her check: the Year total added down (beginning A/R + each row\'s total) must equal the four quarters added across.',wk:w(q=>'add the column').concat(['sum'])},
+    {l:'Ending accounts receivable (for the balance sheet)',k:'calc',v:[null,null,null,A.endAR,A.endAR],u:'$',h:'Sales not yet collected at year end.',wk:['','','',A.c[2]?`${f(A.sales$[2],'$')} × ${f(A.c[2],'%')} + ${f(A.sales$[3],'$')} × ${f(A.c[1]+A.c[2],'%')}`:`${f(A.sales$[3],'$')} × ${f(A.c[1],'%')}`,'']}
+  ]},
+  {id:'pay',title:'9. Schedule of cash paid for materials',intro:`${f(F.payNow,'%')} of each quarter's materials purchases is paid that quarter; the rest is paid the next quarter. Same pattern as receipts.`,rows:[
+    {l:'Beginning accounts payable',k:'calc',v:[A.begAP,null,null,null,A.begAP],u:'$',h:'Given in the facts; paid in Q1.',wk:['given','','','','']},
+    {l:'For Q1 purchases',k:'calc',v:[A.pNow[0],A.pLater[0],null,null,A.buy$[0]],u:'$',h:'Paid-now share in Q1, the rest in Q2.',wk:[`${f(A.buy$[0],'$')} × ${f(F.payNow,'%')}`,`${f(A.buy$[0],'$')} − ${f(A.pNow[0],'$')}`,'','','row total']},
+    {l:'For Q2 purchases',k:'calc',v:[null,A.pNow[1],A.pLater[1],null,A.buy$[1]],u:'$',h:'Paid-now share in Q2, the rest in Q3.',wk:['',`${f(A.buy$[1],'$')} × ${f(F.payNow,'%')}`,`${f(A.buy$[1],'$')} − ${f(A.pNow[1],'$')}`,'','row total']},
+    {l:'For Q3 purchases',k:'calc',v:[null,null,A.pNow[2],A.pLater[2],A.buy$[2]],u:'$',h:'Paid-now share in Q3, the rest in Q4.',wk:['','',`${f(A.buy$[2],'$')} × ${f(F.payNow,'%')}`,`${f(A.buy$[2],'$')} − ${f(A.pNow[2],'$')}`,'row total']},
+    {l:'For Q4 purchases',k:'calc',v:[null,null,null,A.pNow[3],A.pNow[3]],u:'$',h:'Only the paid-now share this year; the rest is ending A/P.',wk:['','','',`${f(A.buy$[3],'$')} × ${f(F.payNow,'%')}`,'row total']},
+    {l:'Total cash paid for materials',k:'calc',v:[...A.dmPaid,yr(A.dmPaid)],u:'$',tot:1,h:'Add each column.',wk:w(q=>'add the column').concat(['sum'])},
+    {l:'Ending accounts payable',k:'calc',v:[null,null,null,A.endAP,A.endAP],u:'$',h:'The unpaid part of Q4 purchases.',wk:['','','',`${f(A.buy$[3],'$')} − ${f(A.pNow[3],'$')}`,'']}
+  ]},
+  {id:'cash',title:'10. Cash budget with financing',intro:`Minimum cash ${f(F.minCash,'$')}. Interest is ${f(F.intRate,'%')} per quarter on the BEGINNING loan balance, paid that quarter. Below the minimum → borrow up to the minimum. Above → repay the smaller of the excess or the loan. Round to the nearest dollar.`,rows:[
+    {l:'Beginning cash balance',k:'calc',v:[...A.begCash,A.begCash[0]],u:'$',h:'Q1 is given. Later quarters = prior quarter\'s ENDING cash. Year = Q1 beginning.',wk:['given in facts','= Q1 ending cash','= Q2 ending cash','= Q3 ending cash','= Q1 beginning']},
+    {l:'Add: cash receipts',k:'carry',v:[...A.receipts,yr(A.receipts)],u:'$',h:'From the receipts schedule.'},
+    {l:'Total cash available',k:'calc',v:[...A.avail,A.begCash[0]+yr(A.receipts)],u:'$',h:'Beginning cash + receipts.',wk:w(q=>`${f(A.begCash[q],'$')} + ${f(A.receipts[q],'$')}`).concat([`${f(A.begCash[0],'$')} + ${f(yr(A.receipts),'$')}`])},
+    {l:'Less payments: materials',k:'carry',v:[...A.dmPaid,yr(A.dmPaid)],u:'$',h:'From the materials payments schedule (not the purchases budget).'},
+    {l:'Direct labor',k:'carry',v:[...A.dl$,yr(A.dl$)],u:'$',h:'Labor is paid in the quarter it is used.'},
+    {l:'Overhead (cash only)',k:'carry',v:[...A.cashOH,yr(A.cashOH)],u:'$',h:'Overhead minus depreciation.'},
+    {l:'SG&A',k:'carry',v:[...A.sga,yr(A.sga)],u:'$',h:'From the SG&A budget.'},
+    {l:'Dividends',k:'given',v:[...A.div,yr(A.div)],u:'$'},
+    {l:'Equipment purchase',k:'given',v:[...A.equip,yr(A.equip)],u:'$'},
+    {l:'Interest on loan',k:'calc',v:[...A.interest,yr(A.interest)],u:'$',h:`${f(F.intRate,'%')} × the loan balance at the START of the quarter (the "Beginning loan" row below).`,wk:w(q=>`${f(F.intRate,'%')} × ${f(A.begLoan[q],'$')}`).concat(['sum'])},
+    {l:'Total cash payments',k:'calc',v:[...A.totPay,yr(A.totPay)],u:'$',h:'Add every payment line, including interest.',wk:w(q=>'add the payments').concat(['sum'])},
+    {l:'Preliminary cash balance',k:'calc',v:[...A.prelim,A.yPrelim],u:'$',h:'Total available − total payments. Year column: computed down from the Year column itself (Q1 beginning cash + the year\'s receipts − the year\'s payments), not by adding the quarters.',wk:w(q=>`${f(A.avail[q],'$')} − ${f(A.totPay[q],'$')}`).concat(['available − payments'])},
+    {l:'Excess (deficiency) vs. minimum',k:'calc',v:[...A.excess,A.yExcess],u:'$',h:`Preliminary − ${f(F.minCash,'$')}. Type a deficiency as a negative number. If the preliminary balance is negative, think of it her way: borrow enough to get back to zero, then borrow the full minimum on top.`,wk:w(q=>`${f(A.prelim[q],'$')} − ${f(F.minCash,'$')}`).concat([`${f(A.yPrelim,'$')} − ${f(F.minCash,'$')}`])},
+    {l:'Beginning loan balance',k:'calc',v:[...A.begLoan,A.begLoan[0]],u:'$',h:'Q1 is given. Later quarters = prior quarter\'s ending loan.',wk:['given in facts','= Q1 ending loan','= Q2 ending loan','= Q3 ending loan','= Q1 beginning']},
+    {l:'Borrow',k:'calc',v:[...A.borrow,A.yBorrow],u:'$',h:'Only if there is a deficiency: borrow exactly the deficiency (enter 0 otherwise). Year column is NET loan activity, not the sum of the quarters: enter a number here only if the loan ended the year HIGHER than it started.',wk:w(q=>A.excess[q]<0?`deficiency ${f(-A.excess[q],'$')}`:'no deficiency → 0').concat([A.yBorrow?`${f(A.endLoan[3],'$')} − ${f(A.begLoan[0],'$')}`:'loan went down → 0'])},
+    {l:'Repay',k:'calc',v:[...A.repay,A.yRepay],u:'$',h:'Only if there is an excess: the SMALLER of the excess or the beginning loan (enter 0 otherwise). Year column (her video): NET repayment for the year = the smaller of the Year excess or the beginning-of-year loan. It is NOT the sum of the quarterly repayments.',wk:w(q=>A.excess[q]>0?`smaller of ${f(A.excess[q],'$')} and ${f(A.begLoan[q],'$')}`:'no excess → 0').concat([A.yRepay?`smaller of ${f(A.yExcess,'$')} and ${f(A.begLoan[0],'$')}`:'no net repayment → 0'])},
+    {l:'Ending loan balance',k:'calc',v:[...A.endLoan,A.endLoan[3]],u:'$',h:'Beginning loan + borrow − repay. Year column: do the same math down the Year column; it must match Q4\'s ending loan (her tie-out check).',wk:w(q=>`${f(A.begLoan[q],'$')} + ${f(A.borrow[q],'$')} − ${f(A.repay[q],'$')}`).concat([`${f(A.begLoan[0],'$')} + ${f(A.yBorrow,'$')} − ${f(A.yRepay,'$')}`])},
+    {l:'Ending cash balance',k:'calc',v:[...A.endCash,A.endCash[3]],u:'$',tot:1,h:'Preliminary + borrow − repay. Sanity check: ending cash is above the minimum ONLY when the loan is fully paid off. Year column: preliminary + borrow − repay down the Year column; it must match Q4\'s ending cash.',wk:w(q=>`${f(A.prelim[q],'$')} + ${f(A.borrow[q],'$')} − ${f(A.repay[q],'$')}`).concat([`${f(A.yPrelim,'$')} + ${f(A.yBorrow,'$')} − ${f(A.yRepay,'$')}`])}
+  ]},
+  {id:'is',title:'11. Budgeted income statement (year)',intro:'Extra, not in Study Guide 1. Built on the Study Guide unit-cost method, so fixed overhead is shown as its own expense line. Not covered in Study Guide 1 or her video, so treat the layout as a best guess.',cols:['Year'],rows:[
+    {l:'Sales',k:'carry',v:[yr(A.sales$)],u:'$'},
+    {l:'Cost of goods sold',k:'carry',v:[yr(A.cogs)],u:'$'},
+    {l:'Gross margin',k:'calc',v:[yr(A.sales$)-yr(A.cogs)],u:'$',h:'Sales − COGS.',wk:[`${f(yr(A.sales$),'$')} − ${f(yr(A.cogs),'$')}`]},
+    {l:'Fixed factory overhead (incl. depreciation)',k:'carry',v:[yr(A.fixOH)],u:'$',h:'All four quarters of fixed overhead. Depreciation IS an expense here even though it is not cash.'},
+    {l:'SG&A',k:'carry',v:[yr(A.sga)],u:'$'},
+    {l:'Interest expense',k:'carry',v:[yr(A.interest)],u:'$'},
+    {l:'Net income before taxes',k:'calc',v:[yr(A.sales$)-yr(A.cogs)-yr(A.fixOH)-yr(A.sga)-yr(A.interest)],u:'$',tot:1,h:'Gross margin − fixed overhead − SG&A − interest.',wk:['subtract the three expense lines']}
+  ]}
+,
+  {id:'bs',title:'12. Ending balance sheet items (year end)',intro:'Extra, from her slide order (budgeted balance sheet). Each line comes from a schedule you already built.',cols:['Year end'],rows:[
+    {l:'Cash',k:'calc',v:[A.endCash[3]],u:'$',h:'Q4 ending cash from the cash budget.',wk:['Q4 ending cash']},
+    {l:'Accounts receivable',k:'calc',v:[A.endAR],u:'$',h:'From the receipts schedule.',wk:['ending A/R']},
+    {l:'Raw materials inventory',k:'calc',v:[A.endRM$],u:'$',h:'Q4 desired ending pounds × cost per pound.',wk:[`${f(A.endRM[3])} lbs × ${f(F.costLb,'$')}`]},
+    {l:'Finished goods inventory',k:'calc',v:[A.endFG$],u:'$',h:'Q4 desired ending units × budgeted cost per unit.',wk:[`${f(A.endFG[3])} × ${f(A.uCost,'$')}`]},
+    {l:'Accounts payable',k:'calc',v:[A.endAP],u:'$',h:'Unpaid part of Q4 materials purchases.',wk:['ending A/P']},
+    {l:'Short-term loan',k:'calc',v:[A.endLoan[3]],u:'$',h:'Q4 ending loan from the cash budget.',wk:['Q4 ending loan']}
+  ]}
+  ];
+}
+
+function factsList(F,A){
+  return [
+    ['Selling price per unit',f(F.price,'$')],
+    ...Q.map((q,i)=>[`Budgeted sales ${q} (units)`,f(F.S[i])]),
+    ['Next year Q1 sales (units)',f(F.S4)],
+    ['Ending finished goods','% '+f(F.fgPct,'%')+' of next quarter\'s sales'],
+    ['Beginning finished goods, Q1 (units)',f(A.begFG[0])],
+    ['Materials per unit',F.lbsPer+(F.lbsPer===1?' lb at ':' lbs at ')+f(F.costLb,'$')+'/lb'],
+    ['Ending raw materials',f(F.rmPct,'%')+' of next quarter\'s pounds needed'],
+    ['Beginning raw materials, Q1 (lbs)',f(A.begRM[0])],
+    ['Direct labor per unit',F.hrsPer+' hrs at '+f(F.rate,'$')+'/hr'],
+    ['Variable overhead',f(F.vohRate,'$')+' per direct labor hour'],
+    ['Fixed overhead per quarter',f(F.fixedOH,'$')+' (incl. '+f(F.dep,'$')+' depreciation)'],
+    ['Sales commission',f(F.commission,'%')+' of sales dollars'],
+    ['Fixed SG&A per quarter',f(F.fixedSGA,'$')],
+    ...(A.c[2]?[['Collections',`${f(A.c[0],'%')} in quarter, ${f(A.c[1],'%')} next, ${f(A.c[2],'%')} the quarter after`],['Last year Q3 sales',f(A.all$[0],'$')],['Last year Q4 sales',f(A.all$[1],'$')]]:[['Sales collected',f(F.cashPct,'%')+' cash, rest next quarter'],['Beginning accounts receivable',f(A.begAR,'$')]]),
+    ['Materials purchases paid',f(F.payNow,'%')+' this quarter, rest next'],
+    ['Beginning accounts payable',f(A.begAP,'$')],
+    ['Dividends',f(A.div[F.divQ],'$')+' in '+Q[F.divQ]],
+    ['Equipment purchase',f(A.equip[F.equipQ],'$')+' in '+Q[F.equipQ]],
+    ['Beginning cash, Q1',f(F.begCash,'$')],
+    ['Minimum cash balance',f(F.minCash,'$')],
+    ['Beginning short-term loan',f(F.begLoan,'$')],
+    ['Interest','% '+f(F.intRate,'%')+' per quarter on beginning loan']
+  ].map(([a,b])=>[a,b.replace(/^% /,'')]);
+}
+
+/* ===== State and storage ===== */
+const store={get(k,d){try{return JSON.parse(localStorage.getItem('mbp-'+k))??d}catch(e){return d}},set(k,v){try{localStorage.setItem('mbp-'+k,JSON.stringify(v))}catch(e){}}};
+let state={mode:'guided',seed:0,tab:0,P:null,SCH:null,examStart:0,examTimer:null};
+function newSeed(){const h=document.getElementById('diff').value==='hard';return h?500000+Math.floor(Math.random()*400000):Math.floor(Math.random()*90000)+10000}
+function load(seed){state.seed=seed;state.P=makeProblem(seed);state.SCH=schedules(state.P.F,state.P.A);document.getElementById('seed').value=seed;document.getElementById('diff').value=isHard(seed)?'hard':'std';store.set('lastSeed',seed)}
+
+function parseNum(s){ if(s===undefined||s===null) return NaN; s=String(s).trim(); if(s==='') return NaN; let neg=/^\(.*\)$/.test(s)||/^-/.test(s); s=s.replace(/[()$,\s-]/g,''); if(s.endsWith('%')) s=String(parseFloat(s)/100); const n=parseFloat(s); return isNaN(n)?NaN:(neg?-n:n)}
+function close(a,b){return Math.abs(a-b)<=Math.max(1,Math.abs(b)*0.0005)}
+
+/* ===== Rendering ===== */
+const app=document.getElementById('app');
+function el(h){const d=document.createElement('div');d.innerHTML=h.trim();return d.firstChild}
+
+function factsCard(){
+  const L=factsList(state.P.F,state.P.A);
+  return `<div class="card"><h2>Problem #${state.seed}${isHard(state.seed)?' (exam-length)':''}: the facts</h2>
+  <p class="muted" style="margin:0 0 8px">A manufacturer budgets one year by quarter. Everything you need is here. Share the problem number with your team so you all work the same company.</p>
+  <div class="facts">${L.map(([a,b])=>`<div><span>${a}</span><b>${b}</b></div>`).join('')}</div></div>`;
+}
+
+function tableHTML(sch,rows,cols,exam,prefix){
+  cols=cols||['Q1','Q2','Q3','Q4','Year'];
+  let h=`<div class="scroll"><table><thead><tr><th></th>${cols.map(c=>`<th>${c}</th>`).join('')}${exam?'':'<th></th>'}</tr></thead><tbody>`;
+  rows.forEach((r,ri)=>{
+    const id=`${prefix}-${ri}`;
+    h+=`<tr class="${r.tot?'total':''}"><td>${r.l}</td>`;
+    r.v.forEach((v,ci)=>{
+      if(v===null||v===undefined){h+='<td></td>';return}
+      const showAsGiven=r.k==='given'||(r.k==='carry'&&!exam)||(r.x&&r.x.includes(ci));
+      if(showAsGiven) h+=`<td class="${r.k==='carry'&&!(r.x&&r.x.includes(ci))?'carry':'given'}">${f(v,(r.u==='$'&&!(r.x&&ci===0))?'$':'')}</td>`;
+      else h+=`<td><input data-a="${v}" data-row="${id}" data-col="${ci}" inputmode="decimal" autocomplete="off"><span class="work hidden" data-w="${id}-${ci}">${(r.wk&&r.wk[ci])?r.wk[ci]+' = ':''}${f(v)}</span></td>`;
+    });
+    if(!exam) h+=`<td class="rowtools">${r.h?`<button data-hint="${id}">Hint</button> `:''}${(r.k==='calc')?`<button data-show="${id}">Show</button>`:''}</td>`;
+    h+='</tr>';
+    if(!exam&&r.h) h+=`<tr class="hidden" data-hrow="${id}"><td colspan="${cols.length+2}"><div class="hint">${r.h}</div></td></tr>`;
+  });
+  return h+'</tbody></table></div>';
+}
+
+function scheduleCard(sch,i,exam){
+  let h=`<div class="card" data-sch="${sch.id}"><h2>${sch.title}</h2><p class="muted" style="margin:0 0 8px">${sch.intro}</p>`;
+  h+=tableHTML(sch,sch.rows,sch.cols,exam,`${sch.id}-a`);
+  if(sch.sub){h+=`<h2 style="margin-top:14px">${sch.sub.title}</h2>`+tableHTML(sch,sch.sub.rows,null,exam,`${sch.id}-b`)}
+  if(!exam) h+=`<div class="bar" style="margin-top:10px"><button class="primary" data-check="${sch.id}">Check</button><button data-reveal="${sch.id}">Show all answers</button><button data-clear="${sch.id}">Clear</button>${i<state.SCH.length-1?`<button data-next>Next schedule →</button>`:''}<span class="result" data-res="${sch.id}"></span></div>`;
+  return h+'</div>';
+}
+
+function checkCard(card,record){
+  const ins=[...card.querySelectorAll('input[data-a]')];let right=0,filled=0;
+  ins.forEach(inp=>{const n=parseNum(inp.value);inp.classList.remove('ok','bad');if(isNaN(n)){return}filled++;if(close(n,+inp.dataset.a)){inp.classList.add('ok');right++}else inp.classList.add('bad')});
+  const id=card.dataset.sch;
+  if(record&&filled>0){const st=store.get('stats',{});const s=st[id]||{tries:0,right:0,total:0,last:0};s.tries++;s.right+=right;s.total+=ins.length;s.last=Math.round(100*right/ins.length);s.when=Date.now();st[id]=s;store.set('stats',st)}
+  return {right,total:ins.length,filled};
+}
+
+function renderGuided(){
+  const sch=state.SCH[state.tab];const st=store.get('stats',{});
+  app.innerHTML=factsCard()+`<div class="tabs">${state.SCH.map((s,i)=>`<button data-tab="${i}" class="${i===state.tab?'on':''}">${s.title.replace(/^\d+\.\s*/,'')}${st[s.id]?`<span class="score">${st[s.id].last}%</span>`:''}</button>`).join('')}</div>
+  <p class="legend muted"><span style="background:var(--given)">grey = given</span><span style="background:var(--carry)">blue = carried from an earlier schedule</span>white = you compute. Type plain numbers; commas, $ and negatives are fine.</p>`+scheduleCard(sch,state.tab,false);
+  wire();
+}
+
+function renderExam(){
+  clearInterval(state.examTimer);state.examStart=Date.now();
+  app.innerHTML=`<div class="card"><h2>Exam run</h2><p class="muted" style="margin:0">Every schedule, no hints, carried numbers blank too (in the real problem you carry your own numbers forward). Work top to bottom, then grade. Time: <span class="timer" id="timer">0:00</span>${isHard(state.seed)?' &middot; target: about 60 minutes solo':' &middot; switch to Exam-length (top bar) for the harder version'}</p></div>`+factsCard()+state.SCH.map((s,i)=>scheduleCard(s,i,true)).join('')+`<div class="card"><button class="primary" id="grade">Grade my exam</button><span class="result" id="gres"></span><div id="gdetail" class="muted" style="margin-top:8px"></div></div>`;
+  state.examTimer=setInterval(()=>{const t=Math.floor((Date.now()-state.examStart)/1000);const e=document.getElementById('timer');if(e)e.textContent=Math.floor(t/60)+':'+String(t%60).padStart(2,'0')},1000);
+  document.getElementById('grade').onclick=()=>{
+    let R=0,T=0,lines=[];
+    document.querySelectorAll('[data-sch]').forEach(c=>{const r=checkCard(c,true);R+=r.right;T+=r.total;lines.push(`${c.querySelector('h2').textContent}: ${r.right}/${r.total}`);c.querySelectorAll('.work').forEach(w=>w.classList.remove('hidden'))});
+    clearInterval(state.examTimer);
+    const mins=Math.round((Date.now()-state.examStart)/60000);
+    const ex=store.get('exams',[]);ex.push({seed:state.seed,pct:Math.round(100*R/T),mins,when:Date.now()});store.set('exams',ex);
+    document.getElementById('gres').textContent=`${R}/${T} correct (${Math.round(100*R/T)}%) in ${mins} min`;
+    document.getElementById('gdetail').innerHTML=lines.join('<br>')+'<br>Correct answers and the arithmetic now show under each box.';
+  };
+  wire();
+}
+
+const CARDS=[
+ ['Order of the master budget?','Sales → production → direct materials → direct labor → overhead → unit cost / COGS → SG&A → capital expenditures → cash budget → budgeted income statement and balance sheet.'],
+ ['Units to produce = ?','Budgeted sales + desired ending finished goods − beginning finished goods.'],
+ ['Desired ending finished goods = ?','Policy % × NEXT period\'s budgeted sales. The last quarter uses next year\'s first-quarter sales.'],
+ ['Beginning inventory for Q2, Q3, Q4 = ?','The prior quarter\'s ending inventory (the "Pac-Man").'],
+ ['Year column for inventory rows?','Beginning = Q1\'s beginning. Ending = Q4\'s ending. Everything else adds across. Totals down should equal totals across.'],
+ ['Materials to purchase (lbs) = ?','Pounds needed for production + desired ending raw materials − beginning raw materials. Then × cost per pound.'],
+ ['Pounds needed for production = ?','Units to PRODUCE (bottom of the production budget, not sales) × pounds per unit.'],
+ ['Direct labor cost = ?','Units to produce × hours per unit × rate per hour.'],
+ ['Variable overhead = ?','Direct labor hours × variable overhead rate. Fixed overhead is a flat amount each period.'],
+ ['What do you remove from overhead and SG&A before the cash budget?','Depreciation: it is an expense but not a cash payment.'],
+ ['Cash receipts in a quarter = ?','Cash share of this quarter\'s sales + the credit share of last quarter\'s sales (or beginning A/R in Q1).'],
+ ['Ending accounts receivable = ?','The credit share of the last quarter\'s sales: sold but not yet collected.'],
+ ['Interest on the revolving loan = ?','Rate × the loan balance at the BEGINNING of the period, paid that period.'],
+ ['Preliminary cash balance = ?','Beginning cash + receipts − all payments (including interest).'],
+ ['Preliminary cash is below the minimum. What do you do?','Borrow exactly enough to get back to the minimum: minimum − preliminary.'],
+ ['Preliminary cash is above the minimum and there is a loan. What do you do?','Repay the SMALLER of (preliminary − minimum) or the loan balance.'],
+ ['When can ending cash be above the minimum?','Only when the loan is fully paid off.'],
+ ['Cash budget Year column: how do you get the repayment?','NOT the sum of the quarters. Year preliminary = Q1 beginning cash + year receipts − year payments. Net repay = smaller of (Year preliminary − minimum) or the beginning-of-year loan. Year ending loan and ending cash must match Q4.'],
+ ['Preliminary cash is negative. How much do you borrow?','Get back to zero, then add the full minimum: minimum − preliminary (subtracting a negative adds).'],
+ ['COGS budget uses which units?','Units SOLD × budgeted cost per unit (not units produced).'],
+ ['Study Guide unit cost = ?','Direct materials + direct labor + variable overhead per unit.']
+];
+function renderDrill(){
+  const ds=store.get('drill',{});
+  const order=CARDS.map((c,i)=>i).sort((a,b)=>((ds[a]?.miss||0)-(ds[a]?.hit||0))<((ds[b]?.miss||0)-(ds[b]?.hit||0))?1:-1);
+  let pos=0;
+  function show(){
+    const i=order[pos%order.length],c=CARDS[i];
+    app.innerHTML=`<div class="card"><h2>Formula drill</h2><p class="muted" style="margin:0 0 10px">Say the answer out loud, then reveal. Cards you miss come back first next time. Card ${pos%order.length+1} of ${order.length}.</p>
+    <div class="flash"><div>${c[0]}</div><div class="a hidden" id="ans">${c[1]}</div></div>
+    <div class="bar" style="margin-top:12px"><button class="primary" id="rev">Reveal</button><button id="hit" class="hidden">I knew it</button><button id="miss" class="hidden">Missed it</button></div></div>`;
+    document.getElementById('rev').onclick=()=>{['ans','hit','miss'].forEach(x=>document.getElementById(x).classList.remove('hidden'));document.getElementById('rev').classList.add('hidden')};
+    const mark=k=>{const d=store.get('drill',{});d[i]=d[i]||{hit:0,miss:0};d[i][k]++;store.set('drill',d);pos++;show()};
+    document.getElementById('hit').onclick=()=>mark('hit');document.getElementById('miss').onclick=()=>mark('miss');
+  }
+  show();
+}
+
+function renderStats(){
+  const st=store.get('stats',{}),ex=store.get('exams',[]),ds=store.get('drill',{});
+  const names=schedules(state.P.F,state.P.A).map(s=>[s.id,s.title]);
+  const rows=names.map(([id,t])=>{const s=st[id];return `<tr><td>${t}</td><td>${s?s.tries:0}</td><td>${s?Math.round(100*s.right/s.total)+'%':'–'}</td><td>${s?s.last+'%':'–'}</td></tr>`}).join('');
+  const weak=names.filter(([id])=>st[id]).sort((a,b)=>(st[a[0]].right/st[a[0]].total)-(st[b[0]].right/st[b[0]].total)).slice(0,2).map(x=>x[1]);
+  const missed=Object.entries(ds).filter(([i,d])=>d.miss>d.hit).map(([i])=>CARDS[i][0]);
+  app.innerHTML=`<div class="card"><h2>My progress (saved in this browser only)</h2>
+  ${weak.length?`<p>Weakest schedules so far: <b>${weak.join(', ')}</b>. Do those in Guided practice on a new problem.</p>`:'<p>No checks yet. Start with Guided practice.</p>'}
+  <div class="scroll"><table><thead><tr><th>Schedule</th><th>Checks</th><th>Cells right, all time</th><th>Last check</th></tr></thead><tbody>${rows}</tbody></table></div></div>
+  <div class="card"><h2>Exam runs</h2>${ex.length?`<ul class="tight">${ex.slice(-10).reverse().map(e=>`<li>Problem #${e.seed}: ${e.pct}% in ${e.mins} min (${new Date(e.when).toLocaleDateString()})</li>`).join('')}</ul>`:'<p class="muted">None yet.</p>'}</div>
+  <div class="card"><h2>Drill cards still shaky</h2>${missed.length?`<ul class="tight">${missed.map(m=>`<li>${m}</li>`).join('')}</ul>`:'<p class="muted">None.</p>'}
+  <button id="reset" style="margin-top:8px">Reset all progress</button></div>`;
+  document.getElementById('reset').onclick=()=>{if(document.getElementById('reset').dataset.sure){['stats','exams','drill'].forEach(k=>store.set(k,k==='exams'?[]:{}));renderStats()}else{document.getElementById('reset').dataset.sure=1;document.getElementById('reset').textContent='Click again to confirm'}};
+}
+
+function wire(){
+  app.querySelectorAll('[data-tab]').forEach(b=>b.onclick=()=>{state.tab=+b.dataset.tab;renderGuided()});
+  app.querySelectorAll('[data-hint]').forEach(b=>b.onclick=()=>app.querySelector(`[data-hrow="${b.dataset.hint}"]`).classList.toggle('hidden'));
+  app.querySelectorAll('[data-show]').forEach(b=>b.onclick=()=>{app.querySelectorAll(`input[data-row="${b.dataset.show}"]`).forEach(inp=>app.querySelector(`[data-w="${inp.dataset.row}-${inp.dataset.col}"]`).classList.toggle('hidden'))});
+  app.querySelectorAll('[data-check]').forEach(b=>b.onclick=()=>{const c=b.closest('[data-sch]');const r=checkCard(c,true);app.querySelector(`[data-res="${c.dataset.sch}"]`).textContent=r.filled?`${r.right}/${r.total} correct${r.right===r.total?' – nice.':''}`:'Fill in some boxes first.'});
+  app.querySelectorAll('[data-reveal]').forEach(b=>b.onclick=()=>b.closest('[data-sch]').querySelectorAll('.work').forEach(w=>w.classList.remove('hidden')));
+  app.querySelectorAll('[data-clear]').forEach(b=>b.onclick=()=>{const c=b.closest('[data-sch]');c.querySelectorAll('input').forEach(i=>{i.value='';i.classList.remove('ok','bad')});c.querySelectorAll('.work').forEach(w=>w.classList.add('hidden'))});
+  app.querySelectorAll('[data-next]').forEach(b=>b.onclick=()=>{state.tab++;renderGuided();window.scrollTo(0,0)});
+  app.querySelectorAll('input[data-a]').forEach(inp=>inp.addEventListener('keydown',e=>{if(e.key==='Enter'){const all=[...app.querySelectorAll('input[data-a]')];const n=all[all.indexOf(inp)+1];if(n)n.focus()}}));
+}
+
+function render(){
+  clearInterval(state.examTimer);
+  ['Guided','Exam','Drill','Stats'].forEach(m=>document.getElementById('m'+m).classList.toggle('on',state.mode===m.toLowerCase()));
+  ({guided:renderGuided,exam:renderExam,drill:renderDrill,stats:renderStats})[state.mode]();
+}
+['Guided','Exam','Drill','Stats'].forEach(m=>document.getElementById('m'+m).onclick=()=>{state.mode=m.toLowerCase();render()});
+document.getElementById('diff').onchange=()=>document.getElementById('newp').click();
+document.getElementById('newp').onclick=()=>{load(newSeed());state.tab=0;if(state.mode==='drill'||state.mode==='stats')state.mode='guided';render()};
+document.getElementById('load').onclick=()=>{const s=parseInt(document.getElementById('seed').value,10);if(s>0){load(s);state.tab=0;render()}};
+const urlSeed=parseInt(new URLSearchParams(location.search).get('p'),10);
+load(urlSeed>0?urlSeed:(store.get('lastSeed',0)||newSeed()));
+render();
+</script>
+</body>
+</html>
