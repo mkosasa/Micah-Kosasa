@@ -26,6 +26,16 @@ Every problem is generated so the cash budget has at least one borrowing quarter
 - **Formula drill**: 19 flashcards of the rules. Cards you miss come back first.
 - **My progress**: your score per schedule and your exam runs, so you can see the weakest two schedules. Saved in that browser only.
 
+## Exam-length (harder) problems
+Pick **Exam-length (harder)** in the top bar. Problem numbers 500000 and up are always exam-length, so a teammate who loads the number gets the same version. Compared with Study Guide 1 they add:
+- messier numbers: odd sales units, decimal pounds, hours and rates, and 15% to 35% inventory policies
+- beginning inventories that don't follow the policy percentage (as if from a physical count)
+- collections spread over three quarters, so beginning A/R has a piece in both Q1 and Q2 and ending A/R has two pieces
+- a slower materials payment split
+- interest rates like 1.25% per quarter
+
+The Exam run shows a 60-minute target. Schedule 12 (ending balance sheet items) is new in both modes.
+
 ## Group use
 Read your teammates the Problem # (top bar). Typing it in and pressing Load gives everyone the same company, so you can split schedules or compare answers.
 
